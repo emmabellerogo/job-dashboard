@@ -41,3 +41,17 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** none found in code review so far. Verification limits in this session: see the Stage 1 status below.
 
 **Stage 1 status:** NOT yet verified with `make test`. In the cloud session Docker Hub kept answering `429 Too Many Requests` to image pulls, so no image could be built or run. Checked instead: both compose files parse (`docker compose config`), `make -n test` shows the intended recipe, Django `manage.py check` is clean, and the frontend `npm run build` succeeds. Per the main-branch rule, Stage 1 is pushed to the working branch only, not merged to `main`, until `make test` passes.
+
+## 4. Stage 1 verification and merge to main
+
+**Prompt:**
+> This is a take-home. Read intent.md, CLAUDE.md and PLAN.md. Stage 1 was written in a cloud session and pushed to the branch claude/upbeat-goldberg-yyj2jj, but make test never ran because Docker Hub rate-limited it. Fetch that branch, check it out, and run make test here. Fix whatever fails. Only when it passes twice in a row, merge into main and push. Log everything in PROMPTS.md.
+
+**Produced:**
+- Fetched and checked out `claude/upbeat-goldberg-yyj2jj` locally (the planning docs only exist on that branch, not on `main`).
+- Ran `make test` twice on the clean checkout. Both runs pulled images successfully (no rate limit this time), built all images, brought the stack up through the compose healthchecks, and ran the two Playwright smoke tests: 2 passed each time, exit code 0 (second run's exit code captured explicitly; the first run's was not, but its output showed 2 passed and the teardown completed).
+- Merged the branch into `main` and pushed.
+
+**AI mistakes and fixes:** none found. Nothing failed, so no code changes were made. The only slip was in the process: the first run's exit status was lost because of how it was piped, so the second run was recorded with an explicit `EXIT 0`.
+
+**Stage 1 status:** VERIFIED. `make test` passes from the checked-out tree, twice in a row. Note that this verifies the working tree on this machine, not a fresh clone in an empty directory; that check is Stage 6.
