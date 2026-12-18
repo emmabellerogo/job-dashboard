@@ -28,7 +28,7 @@ Query parameters (both optional):
 | Parameter | Meaning |
 | --- | --- |
 | `limit` | Page size, an integer from 1 to 100. Default **50**. |
-| `cursor` | The `next_cursor` value from the previous response. Omit it for the first page. Treat it as an opaque string. |
+| `cursor` | The `next_cursor` value from the previous response. Omit it for the first page. Pass it back unchanged; it is currently a job `id` written as a string (digits only). |
 
 `200` with:
 
@@ -42,7 +42,10 @@ Query parameters (both optional):
 - `results` holds at most `limit` jobs, in `id` descending order.
 - `next_cursor` is the token to pass as `cursor` to get the next page, or **`null` when there are no more jobs** (the end of the list). An empty database returns `{"results": [], "next_cursor": null}`.
 - To request the next page: `GET /api/jobs/?cursor=<next_cursor>` (plus the same `limit`, if one was used).
-- A page is "the `limit` newest jobs older than the cursor". Jobs created while someone is paging never shift or duplicate rows on later pages; jobs deleted mid-paging simply disappear.
+- **How the cursor works:** a page is the `limit` newest jobs whose `id` is **lower than** the cursor (`id < cursor`), still newest first. The cursor job itself is never included. This has two consequences at the edges:
+  - A cursor **at or below the oldest job's `id`** (including `0`) returns an empty page: `{"results": [], "next_cursor": null}`.
+  - A **very large** cursor (above every existing `id`) returns the whole list from the newest job, exactly as if `cursor` had been omitted. The largest accepted value is 9223372036854775807 (the PostgreSQL `bigint` maximum); anything larger is a `400`.
+- Jobs created while someone is paging never shift or duplicate rows on later pages; jobs deleted mid-paging simply disappear.
 - There is deliberately **no total count**: counting millions of rows on every request is slow, and the UI does not need it.
 - `400` with `{"limit": ["..."]}` if `limit` is not an integer from 1 to 100, or `{"cursor": ["..."]}` if `cursor` is malformed. (Same field-keyed error shape as below.)
 

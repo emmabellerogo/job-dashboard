@@ -238,3 +238,14 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **Still not covered by tests:** that Postgres actually uses the composite index (measured by hand once; dropping the index would not fail the suite).
 
 **Result:** `make test` passed three times in a row (14 backend + 19 E2E tests, exit 0), and once more after the mutation runs and doc edits.
+
+## 13. Clarify the cursor semantics in API.md
+
+**Prompt:**
+> Clarify the cursor working in API.md, results have an id lower than the cursor, so a cursor at or below the oldest id returns an empty page and a very large cursor returns the whole list. fix the docs, no code changes, commit and push to main
+
+**Produced:** `API.md` only. The list endpoint section now states that a page is the `limit` newest jobs with `id < cursor` (the cursor job is never included); a cursor at or below the oldest id (including `0`) gives an empty page with a null `next_cursor`; a very large cursor gives the whole list, as if omitted; the largest accepted value is the PostgreSQL `bigint` maximum (larger is a 400). This settles the ambiguity entry 12 left open ("a cursor beyond all rows"); the behaviour matches the backend tests added there.
+
+**One judgement call:** the old text called the cursor "opaque", which contradicts documenting what it means. The table row now says to pass it back unchanged and that it is currently a job `id` as a digit string, so clients should still not build cursors themselves, but the contract no longer hides how it works.
+
+**AI mistakes and fixes:** none. No tests re-run, since no code or test file changed (docs only).
