@@ -198,3 +198,19 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** none new in code. Process slips: the first PDF read failed and I kept relying on summaries in earlier stages (the audit above is the first against the actual text); and a cleanup `rm -rf` of the temporary clone, chained into the commit command, was blocked by a safety check and took the whole command down with it, so the commit and merge had to be redone without it. The temporary clone is left for the user to delete.
 
 **Result:** no code changed in this stage, so the clone test above (branch commit 3dc6eb5, which contains all the code now on `main`) applies to what is merged; the README and PLAN edits after it are text only.
+
+## 11. Linux x86_64 / Docker Engine risk review
+
+**Prompt:**
+> Review the repo for risks when run on Linux x86_64 with Docker Engine instead of macOS with Docker Desktop: file permissions and executable bits, filename case sensitivity, line endings, volume ownership, architecture-specific images or downloads, and any use of macOS-only behavior. Fix real risks and note the rest in the README's known limits.
+
+**Found:**
+- **The biggest finding was about my own testing:** Docker Desktop here runs Linux ARM64 containers, so every `make test` in Stages 1 to 6, including the fresh-clone check, ran on ARM. Linux x86_64, the evaluator's likely platform, had never been run.
+- So I ran it: `DOCKER_DEFAULT_PLATFORM=linux/amd64 make test`. The first attempt failed only because the local Docker image store held just the ARM variant of `postgres:16-alpine` (a limit of this test setup, not the repo); after pulling the amd64 variant from Docker Hub it passed: images confirmed `linux/amd64`, 19 passed, exit 0. It ran under emulation, about 12 times slower (59 s of tests against 5 s), with every test still inside its default timeouts, which is useful evidence the tests are not timing-fragile.
+- By inspection, no problems: no executable bits needed (no scripts), no CRLF line endings, no names differing only by case, imports match file names exactly, no bind mounts (only a named volume, so no ownership or SELinux issues), the frontend lockfile includes `linux-x64` native bindings, all base images are multi-architecture official images, no macOS-only commands or `host.docker.internal`, `.DS_Store` ignored and not tracked, Makefile portable between GNU Make 3.81 and 4.x.
+
+**Fixed:** nothing in the code (no real risk found). **Documented** in the README's known limits: what was tested (ARM natively, x86_64 emulated) and what was not (native x86_64 hardware, real Docker Engine on Linux, older Compose v2 versions, `sudo`/docker-group setups), plus why Linux should behave the same.
+
+**AI mistakes and fixes:** my first grep for macOS-isms silently failed (an unmatched `zsh` glob) and returned no output that looked like "nothing found"; I noticed it had not run and redid it with `git grep`. Also, running the x86_64 build replaced the local `jobdash-test-*` images with amd64 ones; a native `make test` afterwards restored ARM and passed (19 tests).
+
+**Result:** x86_64 (emulated) `make test`: 19 passed. Native `make test` after the README edit: 19 passed. No code changed.
