@@ -96,23 +96,33 @@ export default function App() {
   }
 
   return (
-    <main>
-      <h1>Job Dashboard</h1>
+    <main className="card">
+      <header className="app-header">
+        <h1>Job Dashboard</h1>
+        <p className="subtitle">Create jobs, track their status and keep your queue tidy.</p>
+      </header>
       {/* Disabled until the first load settles, so a new job cannot be overwritten by it. */}
       <JobForm onCreate={handleCreate} disabled={loading} />
-      {error && (
-        <p className="error-banner" role="alert">
-          {error}
-        </p>
+      {(error || loadFailed) && (
+        <div className="banner">
+          <p role="alert">{error}</p>
+          {loadFailed && (
+            <button type="button" className="btn-secondary" onClick={() => setLoadAttempt((n) => n + 1)}>
+              Retry loading jobs
+            </button>
+          )}
+        </div>
       )}
       {loading ? (
-        <p role="status">Loading jobs…</p>
-      ) : loadFailed ? (
-        <button type="button" onClick={() => setLoadAttempt((n) => n + 1)}>
-          Retry loading jobs
-        </button>
-      ) : jobs.length === 0 ? (
-        <p role="status">No jobs yet. Create one above.</p>
+        <p role="status" className="state state-loading">
+          <span className="spinner" aria-hidden="true" />
+          Loading jobs…
+        </p>
+      ) : loadFailed ? null : jobs.length === 0 ? (
+        <div role="status" className="state">
+          <strong>No jobs yet</strong>
+          <span>Create your first job above to get started.</span>
+        </div>
       ) : (
         <ul className="job-list">
           {jobs.map((job) => (

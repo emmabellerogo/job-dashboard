@@ -1,66 +1,368 @@
+/* One accent colour, everything else neutral. Dark mode swaps the variables. */
+:root {
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-contrast: #fff;
+  --bg: #f3f4f8;
+  --surface: #fff;
+  --surface-alt: #f8f9fc;
+  --border: #e3e6ee;
+  --text: #1b2033;
+  --muted: #6b7287;
+  --danger: #dc2626;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 8px 24px rgb(16 24 40 / 8%);
+  --radius: 14px;
+  --radius-sm: 8px;
+  --ease: 0.15s ease;
+
+  --pending-bg: #eef0f5;
+  --pending-fg: #4b5367;
+  --running-bg: #dbeafe;
+  --running-fg: #1d4ed8;
+  --completed-bg: #dcfce7;
+  --completed-fg: #15803d;
+  --failed-bg: #fee2e2;
+  --failed-fg: #b91c1c;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #818cf8;
+    --accent-hover: #a5b4fc;
+    --accent-contrast: #12132a;
+    --bg: #0f1220;
+    --surface: #181c2f;
+    --surface-alt: #1e2338;
+    --border: #2b3150;
+    --text: #e8eaf4;
+    --muted: #9aa2bd;
+    --danger: #f87171;
+    --danger-bg: #3a1a22;
+    --danger-border: #6b2a35;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
+
+    --pending-bg: #2a2f48;
+    --pending-fg: #b6bdd6;
+    --running-bg: #1e3a6e;
+    --running-fg: #93c5fd;
+    --completed-bg: #14402a;
+    --completed-fg: #86efac;
+    --failed-bg: #4a1d24;
+    --failed-fg: #fca5a5;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  background: #f4f5f7;
-  color: #1c2530;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--text);
 }
-main {
-  max-width: 640px;
-  margin: 2rem auto;
-  padding: 0 1rem;
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
 }
+
+/* ---- Layout ---- */
+.card {
+  max-width: 760px;
+  margin: 2.5rem auto;
+  padding: 2rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.app-header {
+  margin-bottom: 1.5rem;
+}
+.app-header h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+.subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+/* ---- Create form ---- */
 .job-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  margin-bottom: 1rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.75rem;
+  row-gap: 0.4rem;
+  margin-bottom: 1.5rem;
+}
+.job-form label {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 .job-form input {
-  flex: 1;
-  min-width: 10rem;
-  padding: 0.4rem;
+  min-width: 0;
 }
 .field-error {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
-  color: #b42318;
+  font-size: 0.85rem;
+  color: var(--danger);
 }
-.error-banner {
+
+/* ---- Inputs, dropdown ---- */
+input,
+select {
   padding: 0.6rem 0.8rem;
-  background: #fde8e8;
-  border: 1px solid #f5b5b5;
-  border-radius: 4px;
-  color: #8a1c1c;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
 }
+input::placeholder {
+  color: var(--muted);
+}
+input:hover:not(:disabled),
+select:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+input:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--surface-alt);
+}
+
+/* Custom dropdown: native select with its own arrow (inline SVG, no network). */
+select {
+  appearance: none;
+  padding-right: 2.1rem;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%239aa2bd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.8rem center;
+}
+
+/* ---- Buttons ---- */
+button {
+  padding: 0.6rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--ease), border-color var(--ease), color var(--ease),
+    box-shadow var(--ease), transform var(--ease);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn-secondary {
+  border-color: var(--border);
+  background: var(--surface);
+  font-weight: 600;
+}
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--muted);
+  background: var(--surface-alt);
+}
+.btn-delete {
+  padding: 0.5rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.btn-delete:hover:not(:disabled),
+.btn-delete:focus-visible {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+/* ---- Error banner ---- */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+}
+.banner p {
+  flex: 1;
+  margin: 0;
+  font-weight: 500;
+}
+
+/* ---- Job list ---- */
 .job-list {
-  list-style: none;
+  display: grid;
+  gap: 0.6rem;
   margin: 0;
   padding: 0;
+  list-style: none;
 }
 .job-row {
   display: flex;
-  gap: 0.75rem;
+  flex-wrap: wrap;
   align-items: center;
-  padding: 0.6rem 0.8rem;
-  margin-bottom: 0.4rem;
-  background: #fff;
-  border: 1px solid #dde1e6;
-  border-radius: 4px;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.85rem 1rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--ease), box-shadow var(--ease);
+}
+.job-row:hover {
+  border-color: var(--muted);
+  box-shadow: 0 2px 8px rgb(16 24 40 / 6%);
+}
+.job-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 .job-name {
-  flex: 1;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
-.badge {
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  background: #e5e7eb;
+.job-date {
+  font-size: 0.8rem;
+  color: var(--muted);
 }
-.badge-running { background: #dbeafe; }
-.badge-completed { background: #d1fae5; }
-.badge-failed { background: #fee2e2; }
-button { cursor: pointer; }
-button:disabled { cursor: not-allowed; }
+.job-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ---- Status badges ---- */
+.badge {
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: var(--pending-bg);
+  color: var(--pending-fg);
+}
+.badge-pending { background: var(--pending-bg); color: var(--pending-fg); }
+.badge-running { background: var(--running-bg); color: var(--running-fg); }
+.badge-completed { background: var(--completed-bg); color: var(--completed-fg); }
+.badge-failed { background: var(--failed-bg); color: var(--failed-fg); }
+
+/* ---- Empty and loading states ---- */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 2.5rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  text-align: center;
+}
+.state strong {
+  color: var(--text);
+}
+.state-loading {
+  flex-direction: row;
+  justify-content: center;
+  gap: 0.6rem;
+}
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- Phone widths ---- */
+@media (max-width: 520px) {
+  .card {
+    margin: 0;
+    padding: 1.25rem 1rem;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    box-shadow: none;
+  }
+  .job-form {
+    grid-template-columns: 1fr;
+  }
+  /* Badge and Delete on the first line, the dropdown full width below. */
+  .job-controls {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    width: 100%;
+  }
+  .badge {
+    justify-self: start;
+  }
+  .job-controls select {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .btn-delete {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+  }
+}

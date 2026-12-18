@@ -11,7 +11,13 @@ interface Props {
 export default function JobRow({ job, busy, onStatusChange, onDelete }: Props) {
   return (
     <li className="job-row">
-      <span className="job-name">{job.name}</span>
+      <div className="job-main">
+        <span className="job-name">{job.name}</span>
+        <time className="job-date" dateTime={job.created_at}>
+          Created {new Date(job.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+        </time>
+      </div>
+      <div className="job-controls">
       <span className={`badge badge-${job.status.toLowerCase()}`}>{job.status}</span>
       <select
         aria-label={`Set status for ${job.name}`}
@@ -25,9 +31,16 @@ export default function JobRow({ job, busy, onStatusChange, onDelete }: Props) {
           </option>
         ))}
       </select>
-      <button type="button" disabled={busy} onClick={() => onDelete(job)} aria-label={`Delete ${job.name}`}>
+      <button
+        type="button"
+        className="btn-delete"
+        disabled={busy}
+        onClick={() => onDelete(job)}
+        aria-label={`Delete ${job.name}`}
+      >
         Delete
       </button>
+      </div>
     </li>
   );
 }

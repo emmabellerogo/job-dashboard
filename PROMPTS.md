@@ -98,3 +98,18 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** all five items above were mine; I had not thought about the create/load race or 404s. Not covered by a test: the 404 stale-row path and the create/load race fix (both checked by reading the code only).
 
 **Result:** after the fixes, `make test` passed twice in a row (10 tests each, exit 0).
+
+## 7. Visual redesign (plain CSS)
+
+**Prompt:**
+> Do a visual redesign of the frontend using plain CSS only, no new libraries, and no external fonts or CDNs, because the build must work offline from Docker Hub. Aim for a clean, modern look like a polished SaaS dashboard: system font stack, centered card with soft shadow and rounded corners, one accent colour in CSS variables, header with title and subtitle, create form on one row, job cards with name left and badge/dropdown/subtle delete right (red on hover), pill badges per status, styled inputs and custom-looking dropdown with hover/focus/disabled and transitions, empty/loading states, a clear error banner with a Retry button, created date in muted text, phone-width layout, dark mode via prefers-color-scheme. Keep all existing labels and roles so the E2E tests still pass. Run `make test` twice, then merge to main and log it in PROMPTS.md.
+
+**Produced:**
+- `frontend/src/styles.css` rewritten: all colours are CSS variables (one indigo accent; a separate set of variables per status badge), swapped under `prefers-color-scheme: dark`; system font stack; focus rings, hover, disabled and `transition`s; reduced-motion respected. The dropdown is a native `<select>` with `appearance: none` and an inline SVG arrow (a data URI, so nothing is fetched). No new dependencies, fonts or CDNs.
+- Small markup changes only: a card wrapper and header with subtitle (`App.tsx`), the created date as a `<time>` element and name/controls wrappers (`JobRow.tsx`), button classes, a spinner in the loading state, a friendlier empty state, and the error banner now wraps the `role="alert"` text plus the existing "Retry loading jobs" button (shown only when the initial load failed). All labels, roles and button names are unchanged, so no test needed editing.
+
+**Checked visually** in the browser pane (light, dark, and a 375px phone width) against real data.
+
+**AI mistakes and fixes:** the first phone layout let the dropdown run past the card edge; my first fix then cut "COMPLETED" to "COMPLET" because the dropdown shared a line with the badge and Delete. Final layout: badge and Delete on one line, dropdown full width below. Both found by looking at screenshots, not by the tests, which do not check layout. Not looked at on screen: the error banner and the empty state (only covered for text by the E2E tests).
+
+**Result:** `make test` passed twice in a row (10 tests each, exit 0), re-run after the last CSS change.

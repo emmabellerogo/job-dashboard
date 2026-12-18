@@ -42,7 +42,7 @@ export default function JobForm({ onCreate, disabled = false }: Props) {
         aria-invalid={validationError !== null}
         aria-describedby={validationError ? "job-name-error" : undefined}
       />
-      <button type="submit" disabled={submitting || disabled}>
+      <button type="submit" className="btn-primary" disabled={submitting || disabled}>
         Create job
       </button>
       {validationError && (
