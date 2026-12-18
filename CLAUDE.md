@@ -11,6 +11,7 @@ Project: Job Management Dashboard take-home. Read `intent.md` first; `assignment
 5. The user is new to Django, TypeScript and Playwright. Keep code simple and conventional, and explain each stage briefly.
 6. Append each user prompt and what was produced (plus any AI mistake and its fix) to `PROMPTS.md`.
 7. Develop on branch `claude/upbeat-goldberg-yyj2jj`. Do not open a pull request unless asked.
+8. **After every stage, merge into `main` and push `main`** (the user approved this explicitly). `main` must always be the latest state where `make test` passes from a clean clone, so only merge a stage once `make test` has passed. Fast-forward when possible; never force-push `main`.
 
 ## Commands (all run from the repo root)
 

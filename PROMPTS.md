@@ -16,3 +16,12 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** none yet.
 
 **Notes for refinement:** the prompt asked for code-free planning first, which keeps the plan reviewable before any build. Flagged risk found while planning: Playwright's official image lives on `mcr.microsoft.com`, which is not guaranteed reachable under the assignment's "Docker Hub only" assumption.
+
+## 2. Branch policy
+
+**Prompt:**
+> Work on main or merge into main after every stage, and make sure main always has the latest passing clone
+
+**Produced:** added rule 8 to `CLAUDE.md` (merge and push `main` after each stage, only once `make test` passes). Fast-forwarded `main` to include Stage 0 and pushed it.
+
+**AI mistakes and fixes:** none.
