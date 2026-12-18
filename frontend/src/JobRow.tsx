@@ -18,7 +18,7 @@ export default function JobRow({ job, busy, onStatusChange, onDelete }: Props) {
         </time>
       </div>
       <div className="job-controls">
-      <span className={`badge badge-${job.status.toLowerCase()}`}>{job.status}</span>
+      <span data-testid="status-badge" className={`badge badge-${job.status.toLowerCase()}`}>{job.status}</span>
       <select
         aria-label={`Set status for ${job.name}`}
         value={job.status}

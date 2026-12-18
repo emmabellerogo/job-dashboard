@@ -113,3 +113,24 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** the first phone layout let the dropdown run past the card edge; my first fix then cut "COMPLETED" to "COMPLET" because the dropdown shared a line with the badge and Delete. Final layout: badge and Delete on one line, dropdown full width below. Both found by looking at screenshots, not by the tests, which do not check layout. Not looked at on screen: the error banner and the empty state (only covered for text by the E2E tests).
 
 **Result:** `make test` passed twice in a row (10 tests each, exit 0), re-run after the last CSS change.
+
+## 8. Stage 4: E2E coverage of the review fixes and a reliability pass
+
+**Prompt:**
+> Now let's start on stage 4. Add tests for the 404 stale row fix and the create/load race if they can be tested reliably. Then do a reliability pass over all the E2E tests against the new styling. Specifically no fixed sleeps, use row or label locators, use unique job names so reruns pass, and make sure no test depends on another test or on the order they run in. Run make test three times in a row, then merge to main and log.
+
+**Produced:**
+- Both were testable reliably, with no sleeps:
+  - **404 stale row (2 tests):** the job is created through the API, shown in the page, then deleted through the API behind the page's back; then the UI is asked to change its status (and, in a second test, to delete it). The test expects the error banner and the row gone.
+  - **Create/load race (1 test):** the first `GET /api/jobs/` is held at a gate the test releases. While held, the test asserts the "Loading jobs…" state and a disabled form; after release it creates a job and expects both the pre-existing job and the new one in the list.
+- **Mutation check:** I temporarily broke the code under test (form never disabled, 404 never removes the row). All three new tests failed, so they do detect those bugs. Code restored byte for byte afterwards.
+- **Reliability pass** over all tests, with these findings:
+  - `getByText("PENDING").first()` could match the badge or a dropdown option, and relied on `.first()`. Replaced with a `data-testid="status-badge"` on the badge, scoped to the row (one added attribute in `JobRow.tsx`).
+  - Cleanup ran at the end of each test, so a failure part-way left rows behind. Replaced `helpers.ts` with `fixtures.ts`: a `jobName` fixture that builds unique names and deletes those jobs in teardown even if the test failed.
+  - All locators are now row-based (`jobRow`), label-based or role-based. No sleeps, no `waitForTimeout`, no `nth`, no CSS-class selectors, so the restyle cannot break them.
+  - Each test creates its own uniquely named data and never reads another test's, so any order or parallel run is fine (Playwright runs the files in parallel workers and they passed).
+  - The smoke tests were already independent (unique names, lookups by id).
+
+**AI mistakes and fixes:** my first mutation attempt removed a line and the TypeScript build failed on unused code (`noUnusedLocals`), so it proved nothing; redone by changing a comparison value instead (`404` to `999`) so the mutant compiled.
+
+**Result:** `make test` passed three times in a row (13 tests each, exit 0).
