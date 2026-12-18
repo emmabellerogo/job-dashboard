@@ -2,6 +2,9 @@
 
 Rule for every stage: `make test` passes, then commit, then push. Stage 1 must pass before any feature work.
 
+## Approved decisions
+Plan approved with changes: use DRF (Stage 2); serve the built frontend with nginx, not the Vite dev server; E2E tests run inside the Docker network; add `.gitignore`; no stretch goals for now; one stage at a time. E2E image: Docker Hub `node` plus Playwright's Chromium (see PROMPTS.md entry 3 for the trade-offs).
+
 ## Stage 0: Planning docs (done)
 `intent.md`, `CLAUDE.md`, `PLAN.md`, `PROMPTS.md`. No code.
 
@@ -36,10 +39,6 @@ Rule for every stage: `make test` passes, then commit, then push. Stage 1 must p
 - **Build:** `README.md` with setup, build, run, test via Make; design decisions; performance notes; time spent; prompt-engineering write-up drawn from `PROMPTS.md`.
 - **Check:** fresh clone in an empty directory, run `make test` twice, confirm both pass and `make clean` leaves a clean slate.
 
-## Stage 7: Stretch goals (only if you approve each one)
+## Stage 7: Stretch goals (on hold: none approved)
 History view, filter/sort, details page with its own URL, frontend unit tests, backend unit tests. None are started without your go-ahead.
 
-## Open questions for you
-1. DRF or plain Django views (Stage 2)?
-2. Port choices on the host (defaults: frontend 3000, backend 8000)? Fixed ports can clash on the evaluator's machine; `make test` will not depend on host ports.
-3. Which stretch goals, if any, after the core?

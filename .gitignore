@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite3
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Playwright output
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/
+
+# Env and secrets (the app needs none to run; keep local ones out of git)
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+*.log

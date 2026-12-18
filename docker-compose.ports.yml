@@ -1,0 +1,6 @@
+# Publishes the app on the host. Used by `make up` only, so `make test`
+# never depends on a host port being free.
+services:
+  frontend:
+    ports:
+      - "3000:80"
