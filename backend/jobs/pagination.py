@@ -10,7 +10,8 @@ MAX_ID = 2**63 - 1  # largest value PostgreSQL's bigint can compare against
 def parse_whole_number(text, field, message):
     """Turn a query-string value into an int, or raise a 400 keyed by `field`."""
     # isascii() + isdigit() rejects "-1", "+5", " 5", "1.5" and non-ASCII digits.
-    if not (text.isascii() and text.isdigit()) or int(text) > MAX_ID:
+    # The length check comes first: Python refuses to convert absurdly long digit strings.
+    if not (text.isascii() and text.isdigit()) or len(text) > len(str(MAX_ID)) or int(text) > MAX_ID:
         raise ValidationError({field: [message]})
     return int(text)
 

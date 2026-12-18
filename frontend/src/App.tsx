@@ -57,6 +57,8 @@ export default function App() {
       const page = await listJobs(nextCursor);
       if (gen !== generation.current) return; // stale: reloaded or unmounted meanwhile
       // Append, skipping ids already shown (defensive: a duplicate must never render twice).
+      // Known limit: rows only accumulate as the user keeps asking for more. Windowed
+      // (virtualized) rendering would cap the DOM size; see the performance notes.
       setJobs((prev) => {
         const seen = new Set(prev.map((j) => j.id));
         return [...prev, ...page.results.filter((j) => !seen.has(j.id))];
@@ -153,13 +155,14 @@ export default function App() {
           <span className="spinner" aria-hidden="true" />
           Loading jobs…
         </p>
-      ) : loadFailed ? null : jobs.length === 0 ? (
+      ) : loadFailed ? null : jobs.length === 0 && nextCursor === null ? (
         <div role="status" className="state">
           <strong>No jobs yet</strong>
           <span>Create your first job above to get started.</span>
         </div>
       ) : (
         <>
+          {/* The list can be empty while older pages remain (every loaded row was deleted). */}
           <ul className="job-list">
             {jobs.map((job) => (
               <JobRow

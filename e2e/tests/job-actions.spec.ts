@@ -160,7 +160,8 @@ test("Load more fetches the next page and appends it", async ({ page, request, j
   // ...and appears once the next page is loaded. The first page's rows are still there.
   await expect(jobRow(page, oldest)).toBeVisible();
   await expect(jobRow(page, newest)).toBeVisible();
-  expect(await page.getByRole("listitem").count()).toBeGreaterThan(50);
+  // Every job we created is shown exactly once: nothing skipped, nothing repeated.
+  for (const name of names) await expect(jobRow(page, name)).toHaveCount(1);
 });
 
 test("a failed Load more shows an error, keeps the loaded jobs, and can be retried", async ({ page, request, jobName }) => {
@@ -197,4 +198,20 @@ test("the end of the list is shown when there is no next page", async ({ page })
   await expect(jobRow(page, "only-job")).toBeVisible();
   await expect(page.getByText("You've reached the end of the list.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
+
+test("emptying the loaded page keeps Load more available instead of the empty state", async ({ page }) => {
+  const job = { id: 7, name: "last-on-page", status: "PENDING", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" };
+  await page.route("**/api/jobs/**", (route) => {
+    const method = route.request().method();
+    if (method === "GET") return route.fulfill({ json: { results: [job], next_cursor: "7" } });
+    if (method === "DELETE") return route.fulfill({ status: 204 });
+    return route.continue();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Delete last-on-page" }).click();
+
+  await expect(jobRow(page, "last-on-page")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
+  await expect(page.getByText("No jobs yet")).toHaveCount(0);
 });

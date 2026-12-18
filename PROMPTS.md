@@ -134,3 +134,46 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** my first mutation attempt removed a line and the TypeScript build failed on unused code (`noUnusedLocals`), so it proved nothing; redone by changing a comparison value instead (`404` to `999`) so the mutant compiled.
 
 **Result:** `make test` passed three times in a row (13 tests each, exit 0).
+
+## 9. Stage 5: performance for millions of jobs (contract first, parallel subagents, review)
+
+**Prompts:**
+> Start Stage 5, performance for millions of jobs, using subagents. [Contract first: update API.md with keyset pagination, explain the trade-offs against offset pagination and against a stored `current_status` column, recommend, and wait for approval. Then a backend subagent and a frontend subagent in parallel, strictly bound to the contract; I integrate and update the E2E tests; a fresh reviewer checks everything; draft a reusable performance section; `make test` three times; merge and log.]
+
+> Approve, build it
+
+**Produced:**
+- **Contract (me, before any code, then approved):** `API.md`: `GET /api/jobs/?limit=&cursor=` returns `{"results": [...], "next_cursor": "<id>" | null}`, `id` descending, default 50, max 100, no total count, field-keyed 400 errors. Recommendations approved: keyset over offset; latest status computed in the query rather than stored.
+- **Backend subagent:** `backend/jobs/pagination.py` (`JobCursorPagination`, limit+1 trick, strict cursor parsing); one line in `views.py`. It found the existing index `(job, -timestamp, -id)` already right, so no migration. It measured on 250,000 jobs / 750,000 statuses (numbers below).
+- **Frontend subagent:** typed `JobPage`, `listJobs(cursor?)`, a "Load more" button that appends the next page, a "Loading more…" busy state, errors in the existing banner (loaded rows and cursor kept so it can be retried), an end-of-list message, protection against double clicks and stale responses, matching CSS. It only ran the Docker build (type-check); it had no running backend.
+- **Integration (me):** updated the smoke tests for the new response shape; made the cleanup fixture walk pages; added tests: cursor walk through the real API (no gaps or repeats, descending), bad `limit`/`cursor` values, "Load more" with 52 real jobs (second page appended, every job exactly once), a failed Load more that is retried, end of list (mocked), emptying a page.
+
+**Independent review** (fresh subagent, read-only). Real findings, fixed:
+1. A numeric `limit`/`cursor` of more than 4,300 digits would crash Python's `int()` and return a 500 instead of the documented 400. Added a length check before the conversion. (Not reachable through gunicorn's default 4,094-character request-line limit, so this is hardening; the new test sends 4,000 digits.)
+2. If the user deleted every loaded row while older pages existed, the UI showed "No jobs yet" with no way to load more. The empty state now needs `next_cursor === null`; the list plus Load more shows otherwise. New test.
+3. The DOM grows as pages are appended with no acknowledgement. Added a code comment and it is stated as a known limit in the performance notes below. I did not add virtualization: it needs a new library, which needs your approval (CLAUDE.md rule 1).
+- Also strengthened the Load more test from "more than 50 rows" to "each of the 52 jobs appears exactly once".
+- Not done: the README itself (Stage 6); backend unit tests (a stretch goal not approved; the E2E cursor-walk test covers behaviour, but nothing asserts the query count, which was only measured by hand); focus handling after Load more; cleanup fixture walks the whole table when a registered name was never created (harmless on the fresh test database).
+
+**AI mistakes and fixes:**
+- My new "failed Load more" test counted rows right after the alert disappeared, but the app clears the alert when the click starts, before the page arrives, so it failed twice. I now wait for a specific job row instead of counting.
+- The reviewer could not render `assignment.pdf` (no `pdftoppm`), so it judged the assignment from `intent.md`/`PLAN.md`. The PDF-specific check is only as good as those summaries.
+- The "emptying a page" test was not mutation-checked (unlike the Stage 4 tests): I did not confirm it fails with the old code.
+
+**Result:** `make test` passed three times in a row after the review fixes (19 tests each, exit 0, about 5 to 8 s of test time).
+
+### Draft performance section (reusable in the README)
+
+> **Handling millions of jobs**
+>
+> *The problem.* Returning every job in one response would load millions of rows from the database, serialize them, ship them over the network and make the browser render them. Each of those steps breaks long before a million rows.
+>
+> *Paginate with a cursor, not an offset.* `GET /api/jobs/` returns one page at a time (50 jobs by default, at most 100) ordered newest first by `id`, together with a `next_cursor`: the `id` of the last job in the page, or `null` at the end of the list. The next page is "the 50 newest jobs with an `id` below the cursor". Postgres jumps straight to that spot in the primary-key index and reads 50 rows, so page 1 and page 20,000 cost the same. Offset pagination (`LIMIT 50 OFFSET 1000000`) has to walk and throw away every skipped row, so it slows down the deeper you go. It also misbehaves while data changes: a job created or deleted between requests shifts every later page, so rows repeat or vanish. With a cursor, new jobs appear at the top and never disturb a page the user has not reached yet. The cost: you cannot jump to "page 400", and there is no total count (counting millions of rows on every request is slow, and "Load more" does not need one). The server fetches `limit + 1` rows to learn whether a next page exists, instead of running a `COUNT`.
+>
+> *Latest status without N+1 queries.* The current status of a job is the newest `JobStatus` row. It is computed inside the same SQL query as the page, with a subquery that reads the newest status for each of the 50 jobs on the page, so a page is one query instead of 51. A composite index on `JobStatus (job, timestamp DESC, id DESC)` lets each lookup read the single newest row straight from the index, with no sorting.
+>
+> *Measured, not assumed.* On a throwaway database with 250,000 jobs and 750,000 status rows (after `ANALYZE`): the first page, a deep page (cursor 125,000), the last page and a cursor past the end each took **1 SQL query**. Walking all 2,500 pages of 100 returned every job exactly once, in strictly descending order. `EXPLAIN (ANALYZE, BUFFERS)` of the deep-page query shows an index scan on the primary key and, for the status subquery, an index scan on the composite index with no sort node: about **0.23 ms** in total. With the composite index dropped (only the foreign-key index left) it took about 1.07 ms (4.6 times slower, because each job needed a sort); with every secondary index dropped, 3,403 ms (a full scan of the status table for each of the 101 jobs). The index is what makes this fast. (These were one-off measurements in a scratch database, not part of the test suite.)
+>
+> *Frontend.* The page loads the first 50 jobs and shows a "Load more" button, which fetches the next page and appends it. Only pages the user asked for are in the DOM, so the first paint renders 50 rows, not a million. Loading, error (retry by pressing the button again, rows already loaded stay) and end-of-list states are handled, and responses that arrive late or twice are ignored.
+>
+> *Known limits and next steps.* (1) Rows accumulate: after many clicks the list is long. Windowed (virtualized) rendering, which keeps only the visible rows in the DOM, would cap that; it needs a library, so it was left out. (2) The current status is computed, not stored. If users needed to filter or sort millions of jobs by status, a denormalized `current_status` column on `Job` (updated in the same transaction as each new `JobStatus`) with an index would be the next step, at the price of keeping two tables in sync. (3) The `JobStatus` table grows with every status change; the index keeps the "newest status" lookup logarithmic, and old history could be archived. (4) The foreign key on `JobStatus.job` already has its own index, which the composite index makes redundant; it costs a little write time and disk and is harmless at this scale.

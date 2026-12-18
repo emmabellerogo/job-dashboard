@@ -83,14 +83,15 @@ test("jobs API paginates with a cursor, newest first, without gaps or repeats", 
 });
 
 test("jobs API rejects a bad limit or cursor", async ({ request }) => {
-  for (const limit of ["0", "101", "abc", ""]) {
+  for (const limit of ["0", "101", "abc", "", "9".repeat(4000)]) {
     const response = await request.get(`/api/jobs/?limit=${limit}`);
-    expect(response.status(), `limit=${limit}`).toBe(400);
+    expect(response.status(), `limit=${limit.slice(0, 20)}`).toBe(400);
     expect(Object.keys(await response.json())).toEqual(["limit"]);
   }
-  for (const cursor of ["abc", "-1", ""]) {
+  const hugeNumber = "9".repeat(4000); // longer than any bigint; must still be a clean 400, not a crash
+  for (const cursor of ["abc", "-1", "", hugeNumber]) {
     const response = await request.get(`/api/jobs/?cursor=${cursor}`);
-    expect(response.status(), `cursor=${cursor}`).toBe(400);
+    expect(response.status(), `cursor=${cursor.slice(0, 20)}`).toBe(400);
     expect(Object.keys(await response.json())).toEqual(["cursor"]);
   }
 });
