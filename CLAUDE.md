@@ -27,7 +27,7 @@ Only `make` targets are the supported interface. Run everything else (migrations
 
 ## Architecture (planned; update as built)
 
-- `backend/`: Django project (`config/`) with a single app (`jobs/`), PostgreSQL via env vars set in `docker-compose.yml`. Django REST Framework will be added in Stage 2 (approved).
+- `backend/`: Django project (`config/`) with a single app (`jobs/`), PostgreSQL via env vars set in `docker-compose.yml`. Django REST Framework (added in Stage 2). The API contract is in `API.md`.
 - `frontend/`: Vite + React + TypeScript. Built in Docker, then served as static files by nginx (no Vite dev server). nginx proxies `/api/` to the backend, so the browser uses one origin.
 - `e2e/`: Playwright tests, run in a container (Docker Hub `node` image plus Playwright's Chromium) inside the Docker network. They reach the app at `http://frontend`, not localhost.
 - `docker-compose.yml`, `docker-compose.ports.yml` (host port 3000, used only by `make up`), `Makefile`, `README.md` at the root.

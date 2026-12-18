@@ -55,3 +55,24 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** none found. Nothing failed, so no code changes were made. The only slip was in the process: the first run's exit status was lost because of how it was piped, so the second run was recorded with an explicit `EXIT 0`.
 
 **Stage 1 status:** VERIFIED. `make test` passes from the checked-out tree, twice in a row. Note that this verifies the working tree on this machine, not a fresh clone in an empty directory; that check is Stage 6.
+
+## 5. Stage 2: backend models and API
+
+**Prompt:**
+> Start stage 2. First write down the exact API contract in a short file including the endpoint paths, response and request fields, and allowed status values. Build the backend (models, migrations, DRF endpoints with the latest status returned without N+1 queries). Extend the smoke test to create, patch, and delete a job through the API. Run make test twice and only then merge to main and log it in PROMPTS.md. Don't start the frontend yet.
+
+**Produced:**
+- `API.md`: the contract, written before the code (paths, request and response fields, the four status values, status codes, error shape).
+- `backend/jobs/models.py`: `Job` and `JobStatus` (FK with `CASCADE`, `TextChoices` for the four statuses, index on `job, -timestamp, -id`); migration `0001_initial.py` generated inside the backend image.
+- `backend/jobs/serializers.py` and `views.py`: a `JobViewSet` with only list, create, partial update and delete (no `PUT`, no detail `GET`). The current status comes from a `Subquery` annotation on the queryset, so the list is a single SQL query. Create and PATCH run in a transaction.
+- DRF added to `requirements.txt` and `settings.py`. Authentication is off (no login in the assignment, and session auth would demand CSRF tokens).
+- Smoke test extended: create, list, PATCH, list again, delete, delete again (404), plus a test for bad input (blank name, missing name, invalid status, unknown job). Names are unique per run so it is repeatable.
+
+**Verified beyond the E2E tests** (throwaway database, since the API cannot show history): listing 25 jobs ran 1 query; a job patched twice had statuses PENDING, RUNNING, COMPLETED with the current one COMPLETED; deleting it removed all 3 status rows.
+
+**AI mistakes and fixes:**
+- First draft used `CreateModelMixin` plus an override that re-read the job afterwards, which was convoluted. Replaced with one explicit `create`.
+- A `sed` command for adding DRF to `requirements.txt` failed silently on macOS (BSD `sed` does not understand `\n`). Caught when the file was printed; redone with Python.
+- `updated_at` would not have changed on a status PATCH, because `auto_now` only fires when the field is in `update_fields`. Listed it explicitly.
+
+**Result:** `make test` passed twice in a row (4 tests each, exit 0).
