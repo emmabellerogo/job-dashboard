@@ -21,8 +21,30 @@ Any other value returns `400`.
 ## Endpoints
 
 ### `GET /api/jobs/`
-List jobs, newest first (`id` descending). No pagination yet (added in Stage 5).
-`200` with `[Job, ...]`.
+List jobs one page at a time, newest first (`id` descending), using **keyset (cursor) pagination**.
+
+Query parameters (both optional):
+
+| Parameter | Meaning |
+| --- | --- |
+| `limit` | Page size, an integer from 1 to 100. Default **50**. |
+| `cursor` | The `next_cursor` value from the previous response. Omit it for the first page. Treat it as an opaque string. |
+
+`200` with:
+
+```json
+{
+  "results": [Job, ...],
+  "next_cursor": "123"
+}
+```
+
+- `results` holds at most `limit` jobs, in `id` descending order.
+- `next_cursor` is the token to pass as `cursor` to get the next page, or **`null` when there are no more jobs** (the end of the list). An empty database returns `{"results": [], "next_cursor": null}`.
+- To request the next page: `GET /api/jobs/?cursor=<next_cursor>` (plus the same `limit`, if one was used).
+- A page is "the `limit` newest jobs older than the cursor". Jobs created while someone is paging never shift or duplicate rows on later pages; jobs deleted mid-paging simply disappear.
+- There is deliberately **no total count**: counting millions of rows on every request is slow, and the UI does not need it.
+- `400` with `{"limit": ["..."]}` if `limit` is not an integer from 1 to 100, or `{"cursor": ["..."]}` if `cursor` is malformed. (Same field-keyed error shape as below.)
 
 ### `POST /api/jobs/`
 Request: `{"name": "My job"}`. Creates the job and an initial `PENDING` status.
@@ -41,4 +63,4 @@ Deletes the job and all its `JobStatus` rows. `204` with no body. `404` if the j
 ## Errors
 
 DRF validation errors are a JSON object keyed by field, e.g. `{"name": ["This field may not be blank."]}`.
-Other errors are `{"detail": "..."}`. Other methods (`PUT`, `GET /api/jobs/<id>/`) return `405`.
+Other errors are `{"detail": "..."}`. The cursor and limit errors on the list endpoint use the same field-keyed shape. Other methods (`PUT`, `GET /api/jobs/<id>/`) return `405`.
