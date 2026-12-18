@@ -1,4 +1,6 @@
-# PLAN.md: staged build plan (proposal, pending approval)
+# PLAN.md: staged build plan
+
+Status: Stages 0 to 6 are done and merged (Stage 5 used keyset pagination as approved; see PROMPTS.md). Stage 7 (stretch goals) is not started and none are approved.
 
 Rule for every stage: `make test` passes, then commit, then push. Stage 1 must pass before any feature work.
 

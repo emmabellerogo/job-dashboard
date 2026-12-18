@@ -26,7 +26,9 @@ make stop    # stop it
 make clean   # remove everything it created
 ```
 
-`make test` uses its own Docker Compose project (`jobdash-test`) with no published ports, so it never clashes with a running `make up` and does not need port 3000 free. It always tears down afterwards, so it can be run repeatedly. Only Docker Hub images are used (`postgres`, `python`, `node`, `nginx`).
+`make test` uses its own Docker Compose project (`jobdash-test`) with no published ports, so it never clashes with a running `make up` and does not need port 3000 free. It always tears down afterwards, so it can be run repeatedly. Only Docker Hub images are used (`postgres`, `python`, `node`, `nginx`). `make up` publishes the app on host port 3000, so that port must be free (`make test` does not need it).
+
+**Network access during the first build.** The base images come from Docker Hub, but building them also downloads packages: Python packages from PyPI, npm packages, Debian packages (apt) and Playwright's Chromium from Playwright's download host. So the first `make test` needs general internet access, not only Docker Hub. Playwright's official image (on `mcr.microsoft.com`) was avoided because it is not on Docker Hub. Later builds reuse Docker's layer cache.
 
 ## How the stack is laid out
 
