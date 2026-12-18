@@ -1,7 +1,15 @@
 import type { Job, StatusType } from "./types";
 
 /** A failed API call, carrying a message that is safe to show to the user. */
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** HTTP status, or null when no response arrived (network failure). */
+  readonly status: number | null;
+
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.status = status;
+  }
+}
 
 const BASE = "/api/jobs/";
 
@@ -17,7 +25,8 @@ function describeErrorBody(body: unknown): string | null {
   const parts: string[] = [];
   for (const [field, messages] of Object.entries(record)) {
     const text = Array.isArray(messages) ? messages.join(" ") : String(messages);
-    parts.push(`${field}: ${text}`);
+    // DRF reports errors not tied to one field under "non_field_errors".
+    parts.push(field === "non_field_errors" ? text : `${field}: ${text}`);
   }
   return parts.length > 0 ? parts.join("; ") : null;
 }
@@ -41,7 +50,11 @@ async function request<T>(action: string, url: string, init?: RequestInit): Prom
     const detail = describeErrorBody(body);
     throw new ApiError(
       detail ? `Could not ${action}: ${detail}` : `Could not ${action} (server error ${response.status}).`,
+      response.status,
     );
+  }
+  if (body === null) {
+    throw new ApiError(`Could not ${action}: the server sent an unreadable response.`, response.status);
   }
   return body as T;
 }

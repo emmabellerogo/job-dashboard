@@ -3,9 +3,10 @@ import type { FormEvent } from "react";
 
 interface Props {
   onCreate: (name: string) => Promise<void>;
+  disabled?: boolean; // e.g. while the job list is still loading
 }
 
-export default function JobForm({ onCreate }: Props) {
+export default function JobForm({ onCreate, disabled = false }: Props) {
   const [name, setName] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -36,11 +37,12 @@ export default function JobForm({ onCreate }: Props) {
         id="job-name"
         value={name}
         maxLength={200}
+        disabled={disabled}
         onChange={(e) => setName(e.target.value)}
         aria-invalid={validationError !== null}
         aria-describedby={validationError ? "job-name-error" : undefined}
       />
-      <button type="submit" disabled={submitting}>
+      <button type="submit" disabled={submitting || disabled}>
         Create job
       </button>
       {validationError && (

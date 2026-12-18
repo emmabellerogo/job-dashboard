@@ -76,3 +76,25 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 - `updated_at` would not have changed on a status PATCH, because `auto_now` only fires when the field is in `update_fields`. Listed it explicitly.
 
 **Result:** `make test` passed twice in a row (4 tests each, exit 0).
+
+## 6. Stage 3: frontend UI, with an independent review
+
+**Prompt:**
+> Start stage 3. Build the types API client based off of API.md, the job list, a create form that rejects an empty name, a status dropdown per job, a delete button, and a visible error messgae when a call fails (handle error shapes from API.md) and UI that updates after each action. Keep a simple style. Add a Playwright test for the create flow, run make test twice, then merge to main and make sure to keep logging prompts in PROMPTS.md. Use a separate subagents after building and passing make test twice that has not seen the build to act as a reviewer and review the frontend against API.md and the assignment.pdf's frontend requirments and grading criteria. Fix anything real it finds and note what it caught in PROMPTS.ms.
+
+**Produced (first build, committed after `make test` passed twice, 5 tests):**
+- `frontend/src/types.ts` (`Job`, `StatusType`, mirroring API.md), `api.ts` (typed client; an `ApiError` whose message handles both error shapes in API.md, `204`, non-JSON bodies and network failure), `JobForm.tsx` (trims, rejects an empty name with a message, no API call), `JobRow.tsx` (name, status badge, status dropdown, delete button), `App.tsx` (state; the list updates from each response), `styles.css` (plain CSS, no library).
+- `e2e/tests/create-job.spec.ts`: create a job, see it with PENDING.
+
+**Independent review:** a fresh subagent that had not seen the build read `frontend/src`, `API.md`, `assignment.pdf` and `intent.md` (read-only) and reported. API paths, fields, status values and error-shape handling all matched. It found five real problems, all fixed:
+1. **Test gap.** Only create was tested; the PDF's status-change flow, delete, validation and error display were not. Added `job-actions.spec.ts`: status change (checked again after a reload, so it proves the server saved it), delete, empty name (also checks that no POST is sent), a failed create (mocked 400 in the `name` field shape; the typed name is kept), a failed list load with Retry. Shared helpers in `helpers.ts`.
+2. **Race.** A job created before the first list load finished could be wiped when the load result arrived. The form is now disabled until the first load settles.
+3. **Misleading empty state.** A failed load showed the error and "No jobs yet". Now it shows the error and a "Retry loading jobs" button instead.
+4. **Stale row on 404.** Changing or deleting a job already deleted elsewhere left a dead row. `ApiError` now carries the HTTP status and a 404 removes the row (still shows the message).
+5. **Error banner never cleared.** It is now cleared when the next action starts.
+- Also taken from its nits: a 200 with an unreadable body now raises an error instead of returning null, and DRF's `non_field_errors` is shown without a field prefix.
+- Left alone (nits): refocusing the input, a delete confirmation, a `useJobs()` hook, runtime validation of status values. Not needed at this size.
+
+**AI mistakes and fixes:** all five items above were mine; I had not thought about the create/load race or 404s. Not covered by a test: the 404 stale-row path and the create/load race fix (both checked by reading the code only).
+
+**Result:** after the fixes, `make test` passed twice in a row (10 tests each, exit 0).
