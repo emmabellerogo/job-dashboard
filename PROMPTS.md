@@ -214,3 +214,27 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **AI mistakes and fixes:** my first grep for macOS-isms silently failed (an unmatched `zsh` glob) and returned no output that looked like "nothing found"; I noticed it had not run and redid it with `git grep`. Also, running the x86_64 build replaced the local `jobdash-test-*` images with amd64 ones; a native `make test` afterwards restored ARM and passed (19 tests).
 
 **Result:** x86_64 (emulated) `make test`: 19 passed. Native `make test` after the README edit: 19 passed. No code changed.
+
+## 12. Stretch goal: backend unit tests inside `make test`
+
+**Prompts:**
+> Okay, I want to add one stretch goal: backend unit tests. They should run as part of make test, so we don't need anything new on the host. Please cover these: changing a status adds a new row and keeps the old history, deleting a job deletes its statuses, a list page only takes one SQL query, the pagination edges work (first page, last page, past the end), and bad limit or cursor values return a 400. Before you write anything, tell me what you plan to test and how, and if you need any new library, ask me first. When it's done, run make test three times in a row, then merge to main and log it in PROMPTS.md. If it makes make test flaky or a lot slower, stop and tell me.
+
+> Approve, build it
+
+**Plan (given first, approved before any code):** Django's built-in test runner plus DRF's `APITestCase`: no new library. Tests call the real endpoints against PostgreSQL in a throwaway `test_jobs` database, each test in a rolled-back transaction. Slowness guideline I stated: stop if more than about 10 extra seconds.
+
+**Produced:**
+- `backend/jobs/tests.py`: 14 tests: status change adds rows and keeps history (and moves `updated_at`); delete removes only that job's statuses and a second delete is 404; a list page is exactly 1 SQL query (`assertNumQueries(1)`, first and later page) and shows the newest status; pagination: first page of 50 newest, short last page with no cursor, a page that exactly uses up the jobs has no cursor, past-the-end and empty database give an empty page, a cursor above every id gives the whole list, a full walk returns each job once newest first; 400s keyed by the bad field for `limit` and `cursor`.
+- `Makefile`: `make test` now runs `docker compose run --rm -T backend python manage.py test --noinput` after building and before starting the stack for Playwright. A failure stops early with the output.
+- README and CLAUDE.md updated (test layers, the old "no backend unit tests" limit replaced).
+
+**Speed and flakiness:** baseline (3 runs before): 21, 19 and 18 s. With the backend tests (3 runs): 20, 20 and 20 s: about one second more. The suite itself runs in 0.16 s. No flakiness in any run: no sleeps or real clock waits.
+
+**Mutation check** (each break applied on its own, `make test` expected to fail, then restored): no extra "limit + 1" row (5 tests failed), overwrite history instead of adding a row (2), no cascade on delete (1), per-job status lookup instead of the subquery (the one-query test), accept negative cursors (the bad-cursor test), PATCH not updating `updated_at` (1). All six were caught by the test meant to catch them.
+
+**AI mistakes and fixes:** my first version of the "past the end" test used a huge cursor (`10**18`) and expected an empty page. That was my misunderstanding, not a bug: the list is newest first, so "past the end" means a cursor at or below the oldest id, and a huge cursor correctly returns the whole list. Fixed the test and added the huge-cursor behaviour as its own test. This also shows the wording in `API.md` ("a cursor beyond all rows") is ambiguous; I left `API.md` as is.
+
+**Still not covered by tests:** that Postgres actually uses the composite index (measured by hand once; dropping the index would not fail the suite).
+
+**Result:** `make test` passed three times in a row (14 backend + 19 E2E tests, exit 0), and once more after the mutation runs and doc edits.

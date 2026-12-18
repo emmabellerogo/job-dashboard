@@ -13,7 +13,7 @@ All commands are run from the repository root.
 
 | Command | What it does |
 | --- | --- |
-| `make test` | Builds everything, starts the stack, runs the Playwright E2E tests, tears the stack down. Exits non-zero if a test fails. |
+| `make test` | Builds everything, runs the backend unit tests, then starts the stack and runs the Playwright E2E tests, then tears the stack down. Exits non-zero if either set of tests fails. |
 | `make build` | Builds the Docker images. |
 | `make up` | Starts the whole stack (PostgreSQL, Django, frontend). Open <http://localhost:3000>. |
 | `make stop` | Stops the running containers (data is kept). |
@@ -33,7 +33,7 @@ make clean   # remove everything it created
 ## How the stack is laid out
 
 ```
-backend/    Django project (config/) with one app (jobs/): models, serializers, views, pagination
+backend/    Django project (config/) with one app (jobs/): models, serializers, views, pagination, tests.py
 frontend/   Vite + React + TypeScript source; built in Docker, served by nginx
 e2e/        Playwright tests (their own Docker image)
 docker-compose.yml         db, backend, frontend, and the e2e service (only used by `make test`)
@@ -58,7 +58,8 @@ The API is documented in [API.md](API.md). In short: `GET /api/jobs/` (paginated
 - **One origin through nginx.** Avoids CORS configuration and mirrors how it would be deployed.
 - **Typed frontend.** `types.ts` mirrors the API contract; `api.ts` is the only code that talks to the server, and turns both error shapes (`{"detail": ...}` and `{"field": [...]}`), network failures and non-JSON error pages into one readable message.
 - **Small, separate frontend pieces.** `JobForm` (create, with empty-name validation), `JobRow` (one job: status dropdown and delete), `App` (state and the API calls).
-- **Tests are independent.** Every test creates jobs with unique names and a fixture deletes them afterwards (even when the test fails), so tests can run in any order, in parallel, and repeatedly. Locators are roles, labels and one `data-testid`, never CSS classes; waiting is Playwright's auto-waiting, never a fixed sleep.
+- **Two layers of tests.** Backend unit tests (`backend/jobs/tests.py`, Django's built-in test runner, no extra library) call the real endpoints against PostgreSQL in a throwaway `test_jobs` database and cover: a status change adds a row and keeps the history, deleting a job deletes only its statuses, a list page takes exactly one SQL query, the pagination edges (first page, last page, an exact-fit page, past the end, empty database, a full walk) and 400s for bad `limit` or `cursor`. They run first in `make test` and stop it early on failure. Playwright then tests the real UI end to end.
+- **E2E tests are independent.** Every test creates jobs with unique names and a fixture deletes them afterwards (even when the test fails), so tests can run in any order, in parallel, and repeatedly. Locators are roles, labels and one `data-testid`, never CSS classes; waiting is Playwright's auto-waiting, never a fixed sleep.
 
 ## Performance: millions of jobs
 
@@ -81,7 +82,7 @@ The API is documented in [API.md](API.md). In short: `GET /api/jobs/` (paginated
 - **The list endpoint is paginated, not a bare array.** The assignment says `GET /api/jobs/` should "list all jobs"; because of the millions-of-jobs requirement, it returns `{"results": [...], "next_cursor": ...}` (see [API.md](API.md)). A client that wants every job follows `next_cursor` until it is `null`.
 - **Platforms tested.** Developed and tested on macOS with Docker Desktop, whose containers are Linux ARM64. The full `make test` was also run with the images forced to Linux x86_64 (`DOCKER_DEFAULT_PLATFORM=linux/amd64`, running under emulation): 19 passed. What that did **not** cover: native x86_64 hardware, Docker Engine on a real Linux host, Compose versions older than the one used here (5.8.1; `up --wait` and healthcheck conditions need Compose v2.1 or newer), and a user who needs `sudo` or the `docker` group to reach Docker.
 - **Why Linux should behave the same, by inspection.** All base images are multi-architecture official images (`python`, `node`, `postgres`, `nginx`). The frontend lockfile includes the native `linux-x64` build tools. No bind mounts, so there are no host file-ownership or SELinux label issues; the only volume is a named Docker volume for PostgreSQL. No scripts depend on executable bits (containers start with `python`, `sh -c`, `npx`). File names match their imports exactly and no two names differ only by case. There are no Windows line endings. The Makefile uses only `bash` and features GNU Make 3.81 and 4.x share. Nothing uses macOS-only commands or `host.docker.internal`.
-- **No backend unit tests** and **no stretch goals** (history view, filtering and sorting, details page, frontend unit tests): they were not requested. The query-count and index claims were measured by hand once, and nothing in the test suite would catch a regression.
+- **No stretch goals except backend unit tests.** History view, filtering and sorting, a details page and frontend unit tests were not requested. The backend tests assert the one-query-per-page claim, but the index claim (that Postgres uses the composite index, and how much faster that is) was measured by hand once on 250,000 jobs; no test checks it, so dropping the index would not fail the suite.
 
 ## Time spent
 

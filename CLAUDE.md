@@ -19,7 +19,7 @@ Project: Job Management Dashboard take-home. Read `intent.md` first; `assignment
 | --- | --- |
 | `make build` | Build the Docker images |
 | `make up` | Start the whole stack (Postgres, Django, frontend) |
-| `make test` | Build, start the stack, run the Playwright E2E tests, exit non-zero on failure |
+| `make test` | Build, run the backend unit tests (`backend/jobs/tests.py`), start the stack, run the Playwright E2E tests, exit non-zero on failure |
 | `make stop` | Stop the running containers |
 | `make clean` | Remove containers, volumes and networks for a clean slate |
 
