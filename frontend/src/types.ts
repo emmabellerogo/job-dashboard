@@ -1,0 +1,12 @@
+// Mirrors API.md. Keep the two in step.
+
+export const STATUS_TYPES = ["PENDING", "RUNNING", "COMPLETED", "FAILED"] as const;
+export type StatusType = (typeof STATUS_TYPES)[number];
+
+export interface Job {
+  id: number;
+  name: string;
+  status: StatusType; // the current status
+  created_at: string; // ISO 8601
+  updated_at: string; // ISO 8601
+}

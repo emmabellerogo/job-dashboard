@@ -1,0 +1,66 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f4f5f7;
+  color: #1c2530;
+}
+main {
+  max-width: 640px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+.job-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.job-form input {
+  flex: 1;
+  min-width: 10rem;
+  padding: 0.4rem;
+}
+.field-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+}
+.error-banner {
+  padding: 0.6rem 0.8rem;
+  background: #fde8e8;
+  border: 1px solid #f5b5b5;
+  border-radius: 4px;
+  color: #8a1c1c;
+}
+.job-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.job-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.4rem;
+  background: #fff;
+  border: 1px solid #dde1e6;
+  border-radius: 4px;
+}
+.job-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #e5e7eb;
+}
+.badge-running { background: #dbeafe; }
+.badge-completed { background: #d1fae5; }
+.badge-failed { background: #fee2e2; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }

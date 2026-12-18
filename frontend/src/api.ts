@@ -1,0 +1,66 @@
+import type { Job, StatusType } from "./types";
+
+/** A failed API call, carrying a message that is safe to show to the user. */
+export class ApiError extends Error {}
+
+const BASE = "/api/jobs/";
+
+/**
+ * Turn an error response body into one readable sentence. API.md defines two shapes:
+ * `{"detail": "..."}` and `{"field": ["message", ...]}`.
+ */
+function describeErrorBody(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const record = body as Record<string, unknown>;
+  if (typeof record.detail === "string") return record.detail;
+
+  const parts: string[] = [];
+  for (const [field, messages] of Object.entries(record)) {
+    const text = Array.isArray(messages) ? messages.join(" ") : String(messages);
+    parts.push(`${field}: ${text}`);
+  }
+  return parts.length > 0 ? parts.join("; ") : null;
+}
+
+async function request<T>(action: string, url: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  } catch {
+    throw new ApiError(`Could not ${action}: the server is unreachable.`);
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  // The body may not be JSON (e.g. an HTML error page from a proxy).
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = describeErrorBody(body);
+    throw new ApiError(
+      detail ? `Could not ${action}: ${detail}` : `Could not ${action} (server error ${response.status}).`,
+    );
+  }
+  return body as T;
+}
+
+export function listJobs(): Promise<Job[]> {
+  return request<Job[]>("load jobs", BASE);
+}
+
+export function createJob(name: string): Promise<Job> {
+  return request<Job>("create the job", BASE, { method: "POST", body: JSON.stringify({ name }) });
+}
+
+export function updateJobStatus(id: number, statusType: StatusType): Promise<Job> {
+  return request<Job>("update the status", `${BASE}${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify({ status_type: statusType }),
+  });
+}
+
+export function deleteJob(id: number): Promise<void> {
+  return request<void>("delete the job", `${BASE}${id}/`, { method: "DELETE" });
+}
