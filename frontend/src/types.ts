@@ -10,3 +10,9 @@ export interface Job {
   created_at: string; // ISO 8601
   updated_at: string; // ISO 8601
 }
+
+/** One page of `GET /api/jobs/`. `next_cursor` is null at the end of the list. */
+export interface JobPage {
+  results: Job[];
+  next_cursor: string | null;
+}

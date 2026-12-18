@@ -6,10 +6,23 @@ interface Fixtures {
   jobName: (prefix: string) => string;
 }
 
+interface JobPage {
+  results: { id: number; name: string }[];
+  next_cursor: string | null;
+}
+
+/** Delete every job whose name is in `names`, walking the paginated list until all are found. */
 async function deleteJobsNamed(request: APIRequestContext, names: string[]): Promise<void> {
-  const jobs: { id: number; name: string }[] = await (await request.get("/api/jobs/")).json();
-  for (const job of jobs.filter((j) => names.includes(j.name))) {
-    await request.delete(`/api/jobs/${job.id}/`);
+  const remaining = new Set(names);
+  let cursor: string | null = null;
+  while (remaining.size > 0) {
+    const url: string = cursor === null ? "/api/jobs/?limit=100" : `/api/jobs/?limit=100&cursor=${cursor}`;
+    const page: JobPage = await (await request.get(url)).json();
+    for (const job of page.results) {
+      if (remaining.delete(job.name)) await request.delete(`/api/jobs/${job.id}/`);
+    }
+    if (page.next_cursor === null) break;
+    cursor = page.next_cursor;
   }
 }
 

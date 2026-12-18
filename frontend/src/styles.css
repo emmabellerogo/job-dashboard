@@ -366,3 +366,21 @@ button:disabled {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ---- Pagination ---- */
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 1rem;
+}
+.end-of-list {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+@media (max-width: 520px) {
+  .load-more .btn-secondary {
+    width: 100%;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, createJob, deleteJob, listJobs, updateJobStatus } from "./api";
 import JobForm from "./JobForm";
@@ -15,15 +15,23 @@ export default function App() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0); // bump to retry the initial load
   const [error, setError] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false); // synchronous guard against double clicks
+  const generation = useRef(0); // bumped by every initial (re)load and on unmount
   const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(new Set());
 
   useEffect(() => {
     let cancelled = false; // ignore the result if the component unmounted first
+    const gen = ++generation.current; // invalidates any in-flight "load more"
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     setLoading(true);
     listJobs()
-      .then((loaded) => {
+      .then((page) => {
         if (cancelled) return;
-        setJobs(loaded);
+        setJobs(page.results);
+        setNextCursor(page.next_cursor);
         setLoadFailed(false);
         setError(null);
       })
@@ -35,8 +43,35 @@ export default function App() {
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
+      generation.current = gen + 1; // also covers unmount
     };
   }, [loadAttempt]);
+
+  async function handleLoadMore() {
+    if (nextCursor === null || loadingMoreRef.current) return;
+    const gen = generation.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await listJobs(nextCursor);
+      if (gen !== generation.current) return; // stale: reloaded or unmounted meanwhile
+      // Append, skipping ids already shown (defensive: a duplicate must never render twice).
+      setJobs((prev) => {
+        const seen = new Set(prev.map((j) => j.id));
+        return [...prev, ...page.results.filter((j) => !seen.has(j.id))];
+      });
+      setNextCursor(page.next_cursor);
+    } catch (e) {
+      if (gen !== generation.current) return;
+      setError(errorMessage(e)); // keep shown jobs and the cursor so the user can retry
+    } finally {
+      if (gen === generation.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
+    }
+  }
 
   function setBusy(id: number, busy: boolean) {
     setBusyIds((prev) => {
@@ -124,17 +159,30 @@ export default function App() {
           <span>Create your first job above to get started.</span>
         </div>
       ) : (
-        <ul className="job-list">
-          {jobs.map((job) => (
-            <JobRow
-              key={job.id}
-              job={job}
-              busy={busyIds.has(job.id)}
-              onStatusChange={handleStatusChange}
-              onDelete={handleDelete}
-            />
-          ))}
-        </ul>
+        <>
+          <ul className="job-list">
+            {jobs.map((job) => (
+              <JobRow
+                key={job.id}
+                job={job}
+                busy={busyIds.has(job.id)}
+                onStatusChange={handleStatusChange}
+                onDelete={handleDelete}
+              />
+            ))}
+          </ul>
+          {nextCursor !== null ? (
+            <div className="load-more">
+              <button type="button" className="btn-secondary" disabled={loadingMore} onClick={handleLoadMore}>
+                {loadingMore ? "Loading more…" : "Load more"}
+              </button>
+            </div>
+          ) : (
+            <p role="status" className="end-of-list">
+              You've reached the end of the list.
+            </p>
+          )}
+        </>
       )}
     </main>
   );

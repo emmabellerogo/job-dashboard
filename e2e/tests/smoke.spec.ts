@@ -11,6 +11,16 @@ test("API is reachable through the frontend and connected to the database", asyn
   expect(await response.json()).toEqual({ status: "ok", database: "ok" });
 });
 
+interface ApiJob {
+  id: number;
+  name: string;
+  status: string;
+}
+interface ApiPage {
+  results: ApiJob[];
+  next_cursor: string | null;
+}
+
 test("jobs API: create, list, change status, delete", async ({ request }) => {
   // Unique name so the test is repeatable and ignores other jobs in the database.
   const name = `smoke-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -20,20 +30,69 @@ test("jobs API: create, list, change status, delete", async ({ request }) => {
   const job = await created.json();
   expect(job).toMatchObject({ name, status: "PENDING" });
 
-  const listed = await (await request.get("/api/jobs/")).json();
-  expect(listed.find((j: { id: number }) => j.id === job.id)).toMatchObject({ name, status: "PENDING" });
+  // Newest first, so a job created just now is on the first page.
+  const listed: ApiPage = await (await request.get("/api/jobs/?limit=100")).json();
+  expect(listed.results.find((j) => j.id === job.id)).toMatchObject({ name, status: "PENDING" });
 
   const patched = await request.patch(`/api/jobs/${job.id}/`, { data: { status_type: "RUNNING" } });
   expect(patched.status()).toBe(200);
   expect((await patched.json()).status).toBe("RUNNING");
 
-  const relisted = await (await request.get("/api/jobs/")).json();
-  expect(relisted.find((j: { id: number }) => j.id === job.id).status).toBe("RUNNING");
+  const relisted: ApiPage = await (await request.get("/api/jobs/?limit=100")).json();
+  expect(relisted.results.find((j) => j.id === job.id)?.status).toBe("RUNNING");
 
   expect((await request.delete(`/api/jobs/${job.id}/`)).status()).toBe(204);
-  const afterDelete = await (await request.get("/api/jobs/")).json();
-  expect(afterDelete.some((j: { id: number }) => j.id === job.id)).toBe(false);
+  const afterDelete: ApiPage = await (await request.get("/api/jobs/?limit=100")).json();
+  expect(afterDelete.results.some((j) => j.id === job.id)).toBe(false);
   expect((await request.delete(`/api/jobs/${job.id}/`)).status()).toBe(404);
+});
+
+test("jobs API paginates with a cursor, newest first, without gaps or repeats", async ({ request }) => {
+  const prefix = `smoke-page-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const ids: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    ids.push((await (await request.post("/api/jobs/", { data: { name: `${prefix}-${i}` } })).json()).id);
+  }
+
+  try {
+    const first: ApiPage = await (await request.get("/api/jobs/?limit=2")).json();
+    expect(first.results).toHaveLength(2);
+    expect(first.next_cursor).toBe(String(first.results[1].id));
+    expect(first.results[0].id).toBeGreaterThan(first.results[1].id);
+
+    // The next page holds only older jobs than the cursor.
+    const second: ApiPage = await (await request.get(`/api/jobs/?limit=2&cursor=${first.next_cursor}`)).json();
+    expect(second.results.length).toBeGreaterThan(0);
+    for (const j of second.results) expect(j.id).toBeLessThan(Number(first.next_cursor));
+
+    // Walking every page from the start finds each of our jobs exactly once, in descending order.
+    const seen: number[] = [];
+    let cursor: string | null = null;
+    do {
+      const url: string = cursor === null ? "/api/jobs/?limit=100" : `/api/jobs/?limit=100&cursor=${cursor}`;
+      const page: ApiPage = await (await request.get(url)).json();
+      seen.push(...page.results.map((j) => j.id));
+      cursor = page.next_cursor;
+    } while (cursor !== null);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen).toEqual([...seen].sort((x, y) => y - x));
+    expect(ids.every((id) => seen.includes(id))).toBe(true);
+  } finally {
+    for (const id of ids) await request.delete(`/api/jobs/${id}/`);
+  }
+});
+
+test("jobs API rejects a bad limit or cursor", async ({ request }) => {
+  for (const limit of ["0", "101", "abc", ""]) {
+    const response = await request.get(`/api/jobs/?limit=${limit}`);
+    expect(response.status(), `limit=${limit}`).toBe(400);
+    expect(Object.keys(await response.json())).toEqual(["limit"]);
+  }
+  for (const cursor of ["abc", "-1", ""]) {
+    const response = await request.get(`/api/jobs/?cursor=${cursor}`);
+    expect(response.status(), `cursor=${cursor}`).toBe(400);
+    expect(Object.keys(await response.json())).toEqual(["cursor"]);
+  }
 });
 
 test("jobs API rejects bad input", async ({ request }) => {

@@ -5,6 +5,7 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.response import Response
 
 from .models import Job, JobStatus
+from .pagination import JobCursorPagination
 from .serializers import JobSerializer, StatusUpdateSerializer
 
 
@@ -27,6 +28,7 @@ class JobViewSet(
     """List, create, change the status of, and delete jobs (see API.md)."""
 
     serializer_class = JobSerializer
+    pagination_class = JobCursorPagination
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):

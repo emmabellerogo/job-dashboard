@@ -139,3 +139,62 @@ test("the form is disabled until the initial load finishes, then both old and ne
   await expect(jobRow(page, existing)).toBeVisible();
   await expect(jobRow(page, created)).toBeVisible();
 });
+
+// More jobs than one page (50) exist, so the UI must offer "Load more" and append the next page.
+test("Load more fetches the next page and appends it", async ({ page, request, jobName }) => {
+  const prefix = jobName("e2e-page");
+  const names = Array.from({ length: 52 }, (_, i) => `${prefix}-${String(i).padStart(2, "0")}`);
+  // Create in order, so the first name has the lowest id and sorts last (newest first).
+  for (const name of names) await createJobViaApi(request, name);
+  const oldest = names[0];
+  const newest = names[names.length - 1];
+
+  await page.goto("/");
+  await expect(jobRow(page, newest)).toBeVisible();
+  // Page one holds the 50 newest jobs, so our oldest job is not shown yet...
+  await expect(page.getByRole("listitem")).toHaveCount(50);
+  await expect(jobRow(page, oldest)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Load more" }).click();
+
+  // ...and appears once the next page is loaded. The first page's rows are still there.
+  await expect(jobRow(page, oldest)).toBeVisible();
+  await expect(jobRow(page, newest)).toBeVisible();
+  expect(await page.getByRole("listitem").count()).toBeGreaterThan(50);
+});
+
+test("a failed Load more shows an error, keeps the loaded jobs, and can be retried", async ({ page, request, jobName }) => {
+  const prefix = jobName("e2e-page-err");
+  const oldest = `${prefix}-0`;
+  for (let i = 0; i < 51; i++) await createJobViaApi(request, `${prefix}-${i}`);
+
+  // Fail the first "next page" request only; the first page and the retry go through.
+  let failNext = true;
+  await page.route("**/api/jobs/?cursor=*", (route) => {
+    if (failNext) {
+      failNext = false;
+      return route.fulfill({ status: 500, body: "boom" });
+    }
+    return route.continue();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Could not load jobs (server error 500).");
+  await expect(page.getByRole("listitem")).toHaveCount(50); // what was loaded stays
+
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(jobRow(page, oldest)).toBeVisible(); // the retried page was appended
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the end of the list is shown when there is no next page", async ({ page }) => {
+  const job = { id: 1, name: "only-job", status: "PENDING", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" };
+  await page.route("**/api/jobs/", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: { results: [job], next_cursor: null } }) : route.continue(),
+  );
+  await page.goto("/");
+
+  await expect(jobRow(page, "only-job")).toBeVisible();
+  await expect(page.getByText("You've reached the end of the list.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
