@@ -249,3 +249,32 @@ Running log of prompts and what the AI produced. For each entry: the prompt, wha
 **One judgement call:** the old text called the cursor "opaque", which contradicts documenting what it means. The table row now says to pass it back unchanged and that it is currently a job `id` as a digit string, so clients should still not build cursors themselves, but the contract no longer hides how it works.
 
 **AI mistakes and fixes:** none. No tests re-run, since no code or test file changed (docs only).
+
+## 14. Stretch goal: status history view
+
+**Prompts:**
+> Okay, second stretch goal: a status history view. I want to be able to open a job and see its whole history, like PENDING then RUNNING then COMPLETED, with the time of each change, newest first. Before you build anything, update API.md with the new read endpoint and tell me how you'd show it in the UI. I'm leaning toward expanding a job's row, but tell me if you think something else is simpler. Also tell me how it should behave if there are lots of statuses, and if you need a new library, ask me first. After I approve, build the backend and the frontend, keep the existing labels and roles so the old tests still pass, and add tests for it: backend tests for the new endpoint (a missing job should be a 404) and one Playwright test that changes a status and checks the history shows it. Run make test three times in a row, then merge to main and log it in PROMPTS.md. After that, redo the fresh-clone check once, and update the README so it covers both stretch goals and the new endpoint. If it makes make test flaky or a lot slower, stop and tell me.
+
+> Approve, build it
+
+**Plan (given first, approved before any code):** `GET /api/jobs/<id>/history/`, newest first, same keyset pagination as the job list (default page 20, max 100); UI is an expandable row (simplest: no router library; a separate details page would need one); lots of statuses: 20 at a time, a "Show older changes" button (deliberately not named "Load more", because the existing tests find the list's button by that name), a scrolling panel with a maximum height; no new library. API.md was updated first.
+
+**Produced:**
+- **Backend:** `history` action on the existing viewset; `StatusEntrySerializer`; `StatusHistoryCursorPagination` (the job list's class with a default of 20, via a `default_limit` attribute). The job existence check uses `get_object_or_404(Job.objects.only("id"))` so it does not also compute the latest-status subquery: a history page is 2 queries.
+- **Frontend:** `JobHistory.tsx` (mounted only while a row is expanded; loading, error with retry, older-changes button, stale-response guard; reloads from the first page when the job's `updated_at` changes, so an open panel shows a new change live), a "History for <name>" toggle with `aria-expanded`/`aria-controls`, typed `StatusEntry`/`HistoryPage`, `listHistory` in `api.ts`, CSS (including dark mode and the phone layout).
+- **Tests:** 12 new backend tests (newest first, entry fields, first entry equals the current status, only that job's rows, a missing or non-numeric id and a deleted job are 404, read-only (405 for POST/PATCH/PUT/DELETE), 2 queries per page, default page of 20, a full walk of 45 rows in pages of 20/20/5, exact-fit page, cursor edges, bad `limit`/`cursor` give 400); 1 Playwright test (open the history, change the status twice with the panel open, check the entries and their order after each change, and that the toggle closes it).
+
+**Flakiness investigation (you asked me to stop and tell you):**
+- Run 1 of the three failed: the new Playwright test timed out, but in that run every test was 10 to 100 times slower (a simple create took 25 s) and the host's load average was about 15 from other apps. I did not accept "starved machine" on assumption: the new test then ran 40 times in parallel across 4 workers, 40 of 40 passed, and it passed in every whole-suite stress run.
+- The stress run did expose a real fragility in two **older** tests (Stage 5's two "Load more" tests): they assumed the oldest of their ~52 jobs was on page two, but when copies run at the same time other tests' jobs push it to page three. It could not happen in a normal run (those tests run one after another in one worker), but it was still an order-dependence. Fixed with a `loadMoreUntilVisible` helper that clicks "Load more" until the job appears (retrying, no sleeps). 
+- **My mistake while verifying that fix:** my first three stress rounds still failed, and I almost concluded the fix was wrong; in fact `docker compose run e2e` uses a pre-built image and I had only rebuilt the frontend, so the old test file was being run. After rebuilding the e2e image: 300 of 300 passed (3 rounds of the whole suite repeated 5 times, 4 workers), where the old code failed every round.
+
+**Mutation check** (each break alone, then restored): history route without the 404 check (3 tests failed), history oldest first (10 failed, since the shared pagination class is used by both lists), history default page of 50 (2 failed), and, on the frontend, an open panel that does not refresh after a status change (the Playwright test failed). All caught.
+
+**Speed:** baseline about 20 s per `make test`; with this work 21, 21 and 22 s (+1 to 2 s), plus one more run at that speed after the mutation checks. Backend tests: 26 (0.27 s); E2E: 20.
+
+**AI mistakes and fixes:** the stale e2e image above; a `C=...; $C up` command that did nothing because zsh does not split a variable into words (noticed from the empty output, redone with `bash -c`).
+
+**Not done yet:** README update for both stretch goals and the new endpoint, and the fresh-clone check; both come next, as requested, after this merge.
+
+**Result:** `make test` passed three times in a row after the stress fix (26 backend + 20 E2E tests, exit 0), and once more on the restored code after the mutation runs.
