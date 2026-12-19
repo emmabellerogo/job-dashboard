@@ -57,6 +57,31 @@ Request: `{"name": "My job"}`. Creates the job and an initial `PENDING` status.
 Request: `{"status_type": "RUNNING"}`. Adds a **new** `JobStatus` row; earlier rows are kept as history.
 `200` with the updated `Job`. `400` for a missing or invalid `status_type`. `404` if the job does not exist.
 
+### `GET /api/jobs/<id>/history/`
+The status history of one job, **newest first**, one page at a time. It uses the same keyset pagination as the job list, applied to the status rows.
+
+Query parameters (both optional): `limit` (integer 1 to 100, default **20**) and `cursor` (the `next_cursor` of the previous response; pass it back unchanged). A page is the `limit` newest status rows of this job whose `id` is **lower than** the cursor (`id < cursor`). Edge behaviour is the same as the job list: a cursor at or below the oldest status `id` gives an empty page, and a very large cursor gives the whole history from the newest row.
+
+`200` with:
+
+```json
+{
+  "results": [
+    {"id": 7, "status_type": "COMPLETED", "timestamp": "2026-01-01T10:05:00Z"},
+    {"id": 4, "status_type": "RUNNING",   "timestamp": "2026-01-01T10:01:00Z"},
+    {"id": 1, "status_type": "PENDING",   "timestamp": "2026-01-01T10:00:00Z"}
+  ],
+  "next_cursor": null
+}
+```
+
+- Each entry has `id` (the status row), `status_type` (one of the four status values) and `timestamp` (ISO 8601 UTC, when the status was recorded).
+- `next_cursor` is `null` when there are no older entries. There is no total count.
+- Every job has at least its initial `PENDING` entry, so a job that exists never returns an empty first page.
+- The first entry is the job's current status, the same value as `status` in the job object.
+- `404` with `{"detail": "..."}` if the job does not exist (including a job that was deleted). `400` with `{"limit": ["..."]}` or `{"cursor": ["..."]}` for bad values, as for the job list.
+- Read-only: `POST`, `PATCH`, `PUT` and `DELETE` on this path return `405`.
+
 ### `DELETE /api/jobs/<id>/`
 Deletes the job and all its `JobStatus` rows. `204` with no body. `404` if the job does not exist.
 

@@ -1,5 +1,5 @@
 import { expect, test as base } from "@playwright/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 interface Fixtures {
   /** Returns a name unique to this test run and registers it for cleanup. */
@@ -48,6 +48,21 @@ export { expect };
 /** The list item for the job with this name. */
 export function jobRow(page: Page, name: string) {
   return page.getByRole("listitem").filter({ hasText: name });
+}
+
+/**
+ * Click "Load more" until `target` is on screen. The tests share one database, so other tests'
+ * jobs can interleave with ours and push `target` past the second page; this does not assume
+ * which page it is on. Retries (no fixed sleeps) until it appears or the timeout passes.
+ */
+export async function loadMoreUntilVisible(page: Page, target: Locator): Promise<void> {
+  await expect(async () => {
+    if ((await target.count()) === 0) {
+      // While a page is loading the button is named "Loading more…", so this waits for it.
+      await page.getByRole("button", { name: "Load more", exact: true }).click({ timeout: 1_000 });
+    }
+    await expect(target).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /** Create a job through the UI form. Waits for the form to be enabled (initial load done). */

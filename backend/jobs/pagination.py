@@ -3,6 +3,7 @@ from rest_framework.pagination import BasePagination
 from rest_framework.response import Response
 
 DEFAULT_LIMIT = 50
+HISTORY_DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 MAX_ID = 2**63 - 1  # largest value PostgreSQL's bigint can compare against
 
@@ -24,8 +25,10 @@ class JobCursorPagination(BasePagination):
     straight to that spot in the primary-key index instead of counting rows.
     """
 
+    default_limit = DEFAULT_LIMIT
+
     def paginate_queryset(self, queryset, request, view=None):
-        limit = DEFAULT_LIMIT
+        limit = self.default_limit
         if "limit" in request.query_params:
             limit = parse_whole_number(
                 request.query_params["limit"], "limit",
@@ -49,3 +52,9 @@ class JobCursorPagination(BasePagination):
     def get_paginated_response(self, data):
         next_cursor = str(self.rows[-1].id) if self.has_more else None
         return Response({"results": data, "next_cursor": next_cursor})
+
+
+class StatusHistoryCursorPagination(JobCursorPagination):
+    """The same keyset pagination over one job's status rows, with a smaller default page."""
+
+    default_limit = HISTORY_DEFAULT_LIMIT

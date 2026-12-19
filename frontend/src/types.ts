@@ -16,3 +16,15 @@ export interface JobPage {
   results: Job[];
   next_cursor: string | null;
 }
+
+/** One row of a job's status history (`GET /api/jobs/<id>/history/`). */
+export interface StatusEntry {
+  id: number;
+  status_type: StatusType;
+  timestamp: string; // ISO 8601
+}
+
+export interface HistoryPage {
+  results: StatusEntry[];
+  next_cursor: string | null;
+}

@@ -1,4 +1,4 @@
-import type { Job, JobPage, StatusType } from "./types";
+import type { HistoryPage, Job, JobPage, StatusType } from "./types";
 
 /** A failed API call, carrying a message that is safe to show to the user. */
 export class ApiError extends Error {
@@ -63,6 +63,12 @@ async function request<T>(action: string, url: string, init?: RequestInit): Prom
 export function listJobs(cursor?: string): Promise<JobPage> {
   const url = cursor === undefined ? BASE : `${BASE}?cursor=${encodeURIComponent(cursor)}`;
   return request<JobPage>("load jobs", url);
+}
+
+/** One page of a job's status history, newest first. Omit `cursor` for the first page. */
+export function listHistory(jobId: number, cursor?: string): Promise<HistoryPage> {
+  const query = cursor === undefined ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+  return request<HistoryPage>("load the history", `${BASE}${jobId}/history/${query}`);
 }
 
 export function createJob(name: string): Promise<Job> {

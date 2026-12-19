@@ -2,11 +2,13 @@ from django.db import connection, transaction
 from django.db.models import OuterRef, Subquery
 from django.http import JsonResponse
 from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 
 from .models import Job, JobStatus
-from .pagination import JobCursorPagination
-from .serializers import JobSerializer, StatusUpdateSerializer
+from .pagination import JobCursorPagination, StatusHistoryCursorPagination
+from .serializers import JobSerializer, StatusEntrySerializer, StatusUpdateSerializer
 
 
 def health(request):
@@ -57,3 +59,12 @@ class JobViewSet(
         job.save(update_fields=["updated_at"])  # auto_now only fires if listed
         # Re-fetch so the annotation reflects the status we just added.
         return Response(self.get_serializer(self.get_queryset().get(pk=job.pk)).data)
+
+    @action(detail=True, methods=["get"], pagination_class=StatusHistoryCursorPagination)
+    def history(self, request, pk=None):
+        """One job's status history, newest first (see API.md)."""
+        # Not get_object(): that would also compute the latest-status subquery we do not need.
+        job = get_object_or_404(Job.objects.only("id"), pk=pk)
+        statuses = JobStatus.objects.filter(job=job)
+        page = self.paginate_queryset(statuses)  # orders newest first and applies limit/cursor
+        return self.get_paginated_response(StatusEntrySerializer(page, many=True).data)

@@ -340,10 +340,10 @@ button:disabled {
   .job-form {
     grid-template-columns: 1fr;
   }
-  /* Badge and Delete on the first line, the dropdown full width below. */
+  /* Badge, History and Delete on the first line, the dropdown full width below. */
   .job-controls {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto auto;
     width: 100%;
   }
   .badge {
@@ -354,8 +354,12 @@ button:disabled {
     grid-row: 2;
     min-width: 0;
   }
-  .btn-delete {
+  .btn-history {
     grid-column: 2;
+    grid-row: 1;
+  }
+  .btn-delete {
+    grid-column: 3;
     grid-row: 1;
   }
 }
@@ -383,4 +387,55 @@ button:disabled {
   .load-more .btn-secondary {
     width: 100%;
   }
+}
+
+/* ---- Status history (expands under a job row) ---- */
+.btn-history {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9rem;
+}
+.btn-history[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.history-panel {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.history-list {
+  width: 100%;
+  max-height: 14rem; /* long histories scroll inside the panel instead of stretching the page */
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.history-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.history-entry + .history-entry {
+  border-top: 1px dashed var(--border);
+}
+.history-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.history-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  font-size: 0.85rem;
+  color: var(--danger);
 }

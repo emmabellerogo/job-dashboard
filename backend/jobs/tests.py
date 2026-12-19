@@ -158,3 +158,125 @@ class InvalidPaginationParameterTests(APITestCase):
     def test_bad_cursor_values_return_400(self):
         # Includes a number larger than PostgreSQL's bigint, and one far too long to convert.
         self.assert_400_for("cursor", ["abc", "-1", "", "1.5", "9" * 19, "9" * 4000])
+
+
+def history_url(job_id):
+    return f"/api/jobs/{job_id}/history/"
+
+
+def add_history(job_id, count):
+    """Give a job `count` more status rows (on top of its initial one). Returns their ids."""
+    JobStatus.objects.bulk_create(
+        [JobStatus(job_id=job_id, status_type=JobStatus.StatusType.RUNNING) for _ in range(count)]
+    )
+    return list(JobStatus.objects.filter(job_id=job_id).order_by("id").values_list("id", flat=True))
+
+
+class StatusHistoryEndpointTests(APITestCase):
+    def test_history_lists_every_change_newest_first(self):
+        job = self.client.post(LIST_URL, {"name": "journey"}, format="json").json()
+        for status_type in ("RUNNING", "COMPLETED"):
+            self.client.patch(detail_url(job["id"]), {"status_type": status_type}, format="json")
+
+        response = self.client.get(history_url(job["id"]))
+
+        self.assertEqual(response.status_code, 200)
+        page = response.json()
+        self.assertEqual([e["status_type"] for e in page["results"]], ["COMPLETED", "RUNNING", "PENDING"])
+        self.assertIsNone(page["next_cursor"])
+        entry = page["results"][0]
+        self.assertEqual(sorted(entry), ["id", "status_type", "timestamp"])
+        timestamps = [e["timestamp"] for e in page["results"]]
+        self.assertEqual(timestamps, sorted(timestamps, reverse=True))  # newest first by time too
+
+    def test_first_history_entry_is_the_current_status(self):
+        job = self.client.post(LIST_URL, {"name": "current"}, format="json").json()
+        self.client.patch(detail_url(job["id"]), {"status_type": "FAILED"}, format="json")
+
+        history = self.client.get(history_url(job["id"])).json()["results"]
+        current = self.client.get(LIST_URL).json()["results"][0]["status"]
+
+        self.assertEqual(history[0]["status_type"], current)
+
+    def test_history_only_contains_that_jobs_statuses(self):
+        first, second = seed_jobs(2)
+        add_history(first, 3)
+
+        self.assertEqual(len(self.client.get(history_url(first)).json()["results"]), 4)
+        self.assertEqual(len(self.client.get(history_url(second)).json()["results"]), 1)
+
+    def test_missing_job_is_a_404(self):
+        for job_id in ("999999", "abc"):  # an id that does not exist, and one that is not a number
+            with self.subTest(job_id=job_id):
+                response = self.client.get(history_url(job_id))
+                self.assertEqual(response.status_code, 404)
+                self.assertIn("detail", response.json())
+
+    def test_deleted_job_is_a_404(self):
+        job = self.client.post(LIST_URL, {"name": "short-lived"}, format="json").json()
+        self.client.delete(detail_url(job["id"]))
+        self.assertEqual(self.client.get(history_url(job["id"])).status_code, 404)
+
+    def test_history_is_read_only(self):
+        (job_id,) = seed_jobs(1)
+        for method in ("post", "patch", "put", "delete"):
+            with self.subTest(method=method):
+                response = getattr(self.client, method)(history_url(job_id), {}, format="json")
+                self.assertEqual(response.status_code, 405)
+        self.assertEqual(JobStatus.objects.filter(job_id=job_id).count(), 1)  # nothing changed
+
+    def test_a_history_page_takes_two_sql_queries(self):
+        (job_id,) = seed_jobs(1)
+        add_history(job_id, 30)
+        with self.assertNumQueries(2):  # one to find the job (404 check), one for the page
+            page = self.client.get(history_url(job_id)).json()
+        self.assertEqual(len(page["results"]), 20)  # a smaller default page than the job list
+
+
+class StatusHistoryPaginationTests(APITestCase):
+    def setUp(self):
+        (self.job_id,) = seed_jobs(1)
+        self.ids = add_history(self.job_id, 44)  # 45 rows in all, oldest first
+
+    def entry_ids(self, page):
+        return [e["id"] for e in page["results"]]
+
+    def test_default_page_is_20_and_walking_the_pages_finds_every_row_once(self):
+        seen, cursor, sizes = [], None, []
+        while True:
+            params = {} if cursor is None else {"cursor": cursor}
+            page = self.client.get(history_url(self.job_id), params).json()
+            sizes.append(len(page["results"]))
+            seen += self.entry_ids(page)
+            cursor = page["next_cursor"]
+            if cursor is None:
+                break
+        self.assertEqual(sizes, [20, 20, 5])
+        self.assertEqual(seen, self.ids[::-1])  # every row once, newest first
+
+    def test_page_that_exactly_uses_up_the_history_has_no_cursor(self):
+        page = self.client.get(history_url(self.job_id), {"limit": 45}).json()
+        self.assertEqual(len(page["results"]), 45)
+        self.assertIsNone(page["next_cursor"])
+
+    def test_cursor_at_or_below_the_oldest_row_gives_an_empty_page(self):
+        for cursor in (str(self.ids[0]), "0"):
+            with self.subTest(cursor=cursor):
+                page = self.client.get(history_url(self.job_id), {"cursor": cursor}).json()
+                self.assertEqual(page, {"results": [], "next_cursor": None})
+
+    def test_very_large_cursor_gives_the_whole_first_page(self):
+        page = self.client.get(history_url(self.job_id), {"cursor": str(10**18), "limit": 100}).json()
+        self.assertEqual(self.entry_ids(page), self.ids[::-1])
+
+    def test_bad_limit_and_cursor_values_return_400(self):
+        cases = {
+            "limit": ["0", "101", "abc", "", "-1", "1.5"],
+            "cursor": ["abc", "-1", "", "9" * 19, "9" * 4000],
+        }
+        for field, values in cases.items():
+            for value in values:
+                with self.subTest(**{field: value[:20]}):
+                    response = self.client.get(history_url(self.job_id), {field: value})
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(list(response.json()), [field])

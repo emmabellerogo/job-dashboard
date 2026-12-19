@@ -1,4 +1,4 @@
-import { createJobInUi, createJobViaApi, expect, jobRow, test } from "./fixtures";
+import { createJobInUi, createJobViaApi, expect, jobRow, loadMoreUntilVisible, test } from "./fixtures";
 
 test("changing a job's status updates the row", async ({ page, jobName }) => {
   const name = jobName("e2e-status");
@@ -155,10 +155,9 @@ test("Load more fetches the next page and appends it", async ({ page, request, j
   await expect(page.getByRole("listitem")).toHaveCount(50);
   await expect(jobRow(page, oldest)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Load more" }).click();
+  await loadMoreUntilVisible(page, jobRow(page, oldest));
 
-  // ...and appears once the next page is loaded. The first page's rows are still there.
-  await expect(jobRow(page, oldest)).toBeVisible();
+  // ...and appears once later pages are loaded. The first page's rows are still there.
   await expect(jobRow(page, newest)).toBeVisible();
   // Every job we created is shown exactly once: nothing skipped, nothing repeated.
   for (const name of names) await expect(jobRow(page, name)).toHaveCount(1);
@@ -183,8 +182,7 @@ test("a failed Load more shows an error, keeps the loaded jobs, and can be retri
   await expect(page.getByRole("alert")).toHaveText("Could not load jobs (server error 500).");
   await expect(page.getByRole("listitem")).toHaveCount(50); // what was loaded stays
 
-  await page.getByRole("button", { name: "Load more" }).click();
-  await expect(jobRow(page, oldest)).toBeVisible(); // the retried page was appended
+  await loadMoreUntilVisible(page, jobRow(page, oldest)); // the retried page was appended
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

@@ -16,3 +16,12 @@ class JobSerializer(serializers.ModelSerializer):
 
 class StatusUpdateSerializer(serializers.Serializer):
     status_type = serializers.ChoiceField(choices=JobStatus.StatusType.choices)
+
+
+class StatusEntrySerializer(serializers.ModelSerializer):
+    """One row of a job's status history."""
+
+    class Meta:
+        model = JobStatus
+        fields = ["id", "status_type", "timestamp"]
+        read_only_fields = fields
