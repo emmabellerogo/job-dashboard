@@ -1,6 +1,6 @@
 # PLAN.md: staged build plan
 
-Status: Stages 0 to 6 are done and merged (Stage 5 used keyset pagination as approved; see PROMPTS.md). Stage 7 (stretch goals) is not started and none are approved.
+Status: Stages 0 to 6 are done and merged (Stage 5 used keyset pagination as approved; see PROMPTS.md). Stage 7 (stretch goals): done so far are backend unit tests and the status history view; filtering and sorting, a details page and frontend unit tests are not started and not approved.
 
 Rule for every stage: `make test` passes, then commit, then push. Stage 1 must pass before any feature work.
 
