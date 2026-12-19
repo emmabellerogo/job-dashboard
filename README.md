@@ -88,7 +88,7 @@ The API is documented in [API.md](API.md). In short: `GET /api/jobs/` (paginated
 
 ## Time spent
 
-About **3 hours**.
+About **4 focused hours of work**.
 
 ## Prompt engineering write-up
 
